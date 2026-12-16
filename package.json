@@ -1,0 +1,38 @@
+{
+  "name": "crm-automation",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "playwright test",
+    "test:chrome": "playwright test --project=chrome",
+    "test:edge": "playwright test --project=edge",
+    "test:safari": "playwright test --project=safari",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "test:login": "playwright test login.spec.ts --project=chrome",
+    "report": "playwright show-report",
+    "test:contacts": "playwright test contacts.spec.ts --project=chrome",
+    "allure:generate": "allure generate allure-results --clean -o allure-report",
+    "allure:open": "allure open allure-report",
+    "allure:contacts": "npm run test:contacts & npm run allure:generate",
+    "allure:clean": "node -e \"require('fs').rmSync('allure-results',{recursive:true,force:true})\"",
+    "test:lead": "playwright test lead.spec.ts --project=chrome",
+    "allure:lead": "npm run allure:clean & npm run test:lead & npm run allure:generate & npm run allure:open",
+    "test:e2e": "playwright test e2e.spec.ts --project=chrome",
+    "test:e2e:headed": "playwright test e2e.spec.ts --project=chrome --headed",
+    "allure:e2e": "npm run allure:clean & npm run test:e2e & npm run allure:generate & npm run allure:open"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "@wdio/allure-reporter": "^10.2.0",
+    "allure-commandline": "^2.46.2",
+    "allure-playwright": "^3.16.0",
+    "typescript": "^7.0.2"
+  }
+}
