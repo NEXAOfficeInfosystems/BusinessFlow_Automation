@@ -1,14 +1,50 @@
+# Dependencies
+node_modules/
+
+# Credentials (never commit)
+.env
+.env.*
 
 # Playwright
-node_modules/
 /test-results/
 /playwright-report/
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+
+# Reports, logs and other generated output
 /allure-report/
+/allure-reports/
 /allure-results/
-/downloads/
-/screenshots/
 /reports/
 /myreport/
+/screenshots/
+/downloads/
+/logs/
+*.log
+*.tsbuildinfo
+.eslintcache
+
+# npm cache (the Jenkinsfile keeps it in the workspace)
+/.npm/
+
+# Certificates and private keys
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Personal tool settings (shared VS Code files can still be committed)
+.claude/settings.local.json
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/settings.json
+
+# Operating system and temporary files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.tmp
+~$*
