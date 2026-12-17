@@ -1,0 +1,12 @@
+node_modules
+reports
+playwright-report
+test-results
+allure-results
+allure-report
+allure-reports
+screenshots
+downloads
+playwright
+logs
+package-lock.json
