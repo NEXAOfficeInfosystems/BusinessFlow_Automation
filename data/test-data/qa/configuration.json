@@ -1,0 +1,83 @@
+{
+  "Mail Accounts": {
+    "sourceProfile": "Office email",
+    "profile": {
+      "authType": "SMTP Auth",
+      "smtpHost": "smtp.gmail.com",
+      "smtpPort": 587,
+      "smtpSsl": true,
+      "username": "officeinfosystems2024@gmail.com",
+      "requiresAuthentication": true,
+      "imapPort": 993,
+      "imapSsl": true
+    },
+    "secrets": ["password"]
+  },
+  "AI Models": {
+    "sourceProfile": "OIS Claude",
+    "profile": {
+      "provider": "claude",
+      "model": "claude-sonnet-4-5-20250929",
+      "enableMcp": true,
+      "mcpCommand": "mcp-bridge.cmd",
+      "mcpArguments": "[\"--url\", \"http://192.168.1.47:8000/mcp\", \"--no-health-check\"]"
+    },
+    "secrets": ["apiKey", "mcpEnvironmentVariables"]
+  },
+  "WhatsApp Profiles": {
+    "sourceProfile": "OIS DEMO",
+    "profile": {
+      "provider": "Meta",
+      "displayPhoneNumber": "+91 99942 14861",
+      "phoneNumberId": "824999187355660",
+      "metaApiVersion": "v19.0",
+      "businessAccountId": "1309924754052533"
+    },
+    "secrets": ["webhookUrl", "accessToken", "webhookVerifyToken"]
+  },
+  "Email Templates": {
+    "sourceProfile": "Bank Account",
+    "profile": {
+      "subject": "OIS Onboard - Bank Account Details Submission",
+      "body": "Dear Candidate,\n\nGreetings from the HR & Onboarding Team!\n\n\nAs part of the final stages of your onboarding process, you are requested to complete the Bank Account Details Form to facilitate salary processing. Please access the form below and provide the necessary bank account information.\n\n\nBank Account Details Form:\n{{BankAccountFormLink}}\n\n\nImportant Instructions:\n\nProvide the required bank details, including account number, bank name and other applicable information.\n\nUpload supporting bank documents, such as a bank statement.\n\nVerify all details before submitting the form.\n\n\nThe submitted information will be reviewed by the HR for salary account registration and payroll processing. For any queries or assistance, please contact the support team. Thank you for your cooperation.\n\n\nBest Regards,\nHR & Onboarding Team\nOIS Onboard"
+    },
+    "secrets": []
+  },
+  "Payment Gateways": {
+    "sourceProfile": "Stripe Profile",
+    "profile": {
+      "provider": "Stripe",
+      "testMode": true
+    },
+    "secrets": ["stripeSecretKey"]
+  },
+  "Database Connections": {
+    "sourceProfile": "QA DB",
+    "profile": {
+      "authType": "SQL Auth",
+      "server": "192.168.1.145",
+      "port": 1433,
+      "databaseName": "oisonboard",
+      "username": "Nexa",
+      "connectTimeout": 30,
+      "queryTimeout": 60,
+      "encrypt": true,
+      "trustServerCertificate": true
+    },
+    "secrets": ["password"]
+  },
+  "News Feed Profiles": {
+    "sourceProfile": "Bing News",
+    "profile": {
+      "feedUrl": "https://www.bing.com/news/search?q={query}&format=rss",
+      "feedType": "rss",
+      "maxArticles": 10
+    },
+    "secrets": ["apiKey"]
+  },
+  "MS Teams": {
+    "sourceProfile": "Channel Test",
+    "profile": {},
+    "secrets": ["webhookUrl"]
+  }
+}

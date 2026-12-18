@@ -1,0 +1,140 @@
+{
+  "_comment": "Agents in the order they are added, their settings by field label (or placeholder), and the connections between them. \"$flowName\" is replaced by the name of the workflow under test. Profiles are existing Configuration profiles; the workflow is never run or activated.",
+  "agents": [
+    {
+      "id": "trigger",
+      "agent": "Mail Watcher",
+      "settings": { "Mail Account Profile": "Office email (SMTP)", "Poll Frequency (Seconds)": 60 }
+    },
+    {
+      "id": "ai",
+      "agent": "AI Text Generator",
+      "settings": {
+        "AI Profile": "OIS Claude (Anthropic Claude)",
+        "User Prompt": "Summarise this email: {{nodes.MailWatcher1.subject}}"
+      }
+    },
+    {
+      "id": "http",
+      "agent": "HTTP Client",
+      "settings": { "URL": "https://api.automation.invalid/tickets", "Method": "POST" }
+    },
+    {
+      "id": "excelReader",
+      "agent": "Excel Reader",
+      "settings": {
+        "Excel File Path": "D:\\Automation\\Input.xlsx",
+        "Route Rows to Target Workflow": "$flowName"
+      }
+    },
+    {
+      "id": "excelWriter",
+      "agent": "Excel / CSV Writer",
+      "settings": {
+        "Output File Path": "D:\\Automation\\Output.xlsx",
+        "Data Source": "{{nodes.ExcelReader1.rows}}"
+      }
+    },
+    {
+      "id": "sql",
+      "agent": "SQL Agent",
+      "settings": {
+        "Database Connection Profile": "QA DB (192.168.1.145/oisonboard)",
+        "SQL Query": "SELECT 1 AS AutomationCheck"
+      }
+    },
+    {
+      "id": "mailSender",
+      "agent": "Mail Sender",
+      "settings": {
+        "Mail Account Profile": "Office email (SMTP)",
+        "Recipient Email (To)": "automation@example.com",
+        "Subject": "Automation test",
+        "Body (HTML / Text)": "Automation test body"
+      }
+    },
+    {
+      "id": "whatsApp",
+      "agent": "WhatsApp Sender",
+      "settings": {
+        "WhatsApp Profile": "OIS DEMO (Meta)",
+        "Recipient Phone Number (To)": "+15550100001",
+        "Message Body": "Automation test message"
+      }
+    },
+    {
+      "id": "teams",
+      "agent": "MS Teams",
+      "settings": {
+        "Microsoft Teams Profile": "Channel Test",
+        "Message Title / Header": "Automation test",
+        "Message Content": "Automation test message"
+      }
+    },
+    {
+      "id": "wfm",
+      "agent": "WFM Approval",
+      "settings": {
+        "Manual Flow ID (Direct Entry)": 1,
+        "Comments / Description": "Automation approval request"
+      }
+    },
+    { "id": "delay", "agent": "Delay Step", "settings": { "Delay (Seconds)": 5 } },
+    {
+      "id": "branch",
+      "agent": "Condition Branch",
+      "settings": {
+        "e.g. {{nodes.AiAgent.text}}": "{{nodes.SQLAgent1.rows}}",
+        "e.g. Approved": "1"
+      }
+    },
+    {
+      "id": "loop",
+      "agent": "Loop / For Each",
+      "settings": { "Input Array Source": "{{nodes.ExcelReader1.rows}}" }
+    },
+    {
+      "id": "code",
+      "agent": "Code / Script Agent",
+      "settings": { "Programming Language": "JavaScript (Node.js)", "Timeout (seconds)": 30 }
+    },
+    {
+      "id": "formula",
+      "agent": "Formula",
+      "settings": {
+        "e.g. Prefix, senderDomain, cleanBody": "Prefix",
+        "e.g. LEFT({{nodes.MailWatcher1.subject}}, 4)": "LEFT({{nodes.MailWatcher1.subject}}, 4)"
+      }
+    },
+    { "id": "end", "agent": "Workflow End" }
+  ],
+  "connections": [
+    { "from": "trigger", "to": "ai" },
+    { "from": "ai", "to": "http" },
+    { "from": "http", "to": "excelReader" },
+    { "from": "excelReader", "to": "excelWriter" },
+    { "from": "excelWriter", "to": "sql" },
+    { "from": "sql", "to": "mailSender" },
+    { "from": "mailSender", "to": "whatsApp" },
+    { "from": "whatsApp", "to": "teams" },
+    { "from": "teams", "to": "wfm" },
+    { "from": "wfm", "port": "approved", "to": "delay" },
+    { "from": "delay", "to": "branch" },
+    { "from": "branch", "port": "true", "to": "loop" },
+    { "from": "loop", "port": "loop", "to": "code" },
+    { "from": "code", "to": "formula" },
+    { "from": "formula", "to": "end" },
+    { "from": "wfm", "port": "rejected", "to": "end" },
+    { "from": "branch", "port": "false", "to": "end" },
+    { "from": "loop", "port": "done", "to": "end" }
+  ],
+  "update": {
+    "agents": [
+      { "id": "extraDelay", "agent": "Delay Step", "settings": { "Delay (Seconds)": 10 } }
+    ],
+    "connections": [
+      { "from": "formula", "to": "extraDelay" },
+      { "from": "extraDelay", "to": "end" }
+    ]
+  }
+}
