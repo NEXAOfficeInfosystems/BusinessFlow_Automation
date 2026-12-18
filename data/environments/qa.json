@@ -1,6 +1,6 @@
 {
   "name": "qa",
-  "baseUrl": "https://qa.nexaois.com",
+  "baseUrl": "https://automate.nexaois.com/OISSSO/login",
   "apiBaseUrl": "https://qa.nexaois.com",
   "allowDestructive": true
 }

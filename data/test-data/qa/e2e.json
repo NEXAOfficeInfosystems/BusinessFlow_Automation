@@ -1,0 +1,263 @@
+{
+  "_comment": "Business Flow E2E: new employee onboarding. Every record is named '<name>-AUTO-<run suffix>'. In agent settings, {mail}, {whatsApp}, {template}, {database}, {teams}, {flow} and {suffix} are replaced by this run's names. Secrets come from CONFIG_<TAB>_<FIELD> variables (see utils/profile-secrets.ts).",
+  "workflowName": "Get Employee",
+  "profiles": {
+    "Mail Accounts": {
+      "name": "HR Onboarding Mailbox",
+      "_comment": "No SMTP / IMAP host: the application's mock mode, so a run never sends or reads real mail.",
+      "create": {
+        "authType": "SMTP Auth",
+        "smtpHost": "",
+        "smtpPort": 587,
+        "username": "hr.onboarding@example.com",
+        "requiresAuthentication": false,
+        "imapHost": "",
+        "imapPort": 993
+      },
+      "update": { "smtpPort": 465 },
+      "secrets": []
+    },
+    "AI Models": {
+      "name": "Onboarding Assistant Claude",
+      "create": { "provider": "claude", "model": "claude-sonnet-4-5-20250929" },
+      "update": { "endpointUrl": "https://api.anthropic.com/v1/messages" },
+      "secrets": ["apiKey"]
+    },
+    "WhatsApp Profiles": {
+      "name": "Candidate Connect WhatsApp",
+      "create": {
+        "provider": "Meta",
+        "displayPhoneNumber": "+91 99942 14861",
+        "phoneNumberId": "824999187355660",
+        "metaApiVersion": "v19.0",
+        "businessAccountId": "1309924754052533"
+      },
+      "update": { "displayPhoneNumber": "+91 99942 14862" },
+      "secrets": ["accessToken", "webhookVerifyToken"]
+    },
+    "Email Templates": {
+      "name": "New Joiner Welcome Email",
+      "create": {
+        "subject": "Welcome to the team",
+        "body": "Dear new joiner, welcome aboard! Your onboarding documents are ready for review."
+      },
+      "update": { "subject": "Welcome to the team - your first day" },
+      "secrets": []
+    },
+    "Payment Gateways": {
+      "name": "Joining Kit Stripe Checkout",
+      "create": { "provider": "Stripe", "testMode": false },
+      "update": { "testMode": true },
+      "secrets": ["stripeSecretKey"]
+    },
+    "Database Connections": {
+      "name": "Employee Records DB",
+      "create": {
+        "server": "192.168.1.145",
+        "port": 1433,
+        "databaseName": "oisonboard",
+        "authType": "SQL Auth",
+        "username": "Nexa",
+        "connectTimeout": 30,
+        "queryTimeout": 60,
+        "encrypt": true,
+        "trustServerCertificate": true
+      },
+      "update": { "queryTimeout": 90 },
+      "secrets": ["password"]
+    },
+    "News Feed Profiles": {
+      "name": "HR Industry News Feed",
+      "create": {
+        "feedUrl": "https://www.bing.com/news/search?q={query}&format=rss",
+        "feedType": "rss",
+        "maxArticles": 10
+      },
+      "update": { "maxArticles": 7 },
+      "secrets": []
+    },
+    "MS Teams": {
+      "name": "HR Onboarding Alerts Teams",
+      "_comment": "Name and webhook URL are its only fields; the update saves the webhook URL again.",
+      "create": {},
+      "update": {},
+      "secrets": ["webhookUrl"]
+    }
+  },
+  "agents": [
+    {
+      "id": "folderWatcher",
+      "agent": "Folder Watcher",
+      "settings": { "File Pattern Filter": "*.csv" },
+      "_comment": "No directory: the application simulates a new-joiner file."
+    },
+    {
+      "id": "mailWatcher",
+      "agent": "Mail Watcher",
+      "settings": { "Mail Account Profile": "{mail} (SMTP)" }
+    },
+    {
+      "id": "whatsAppReceiver",
+      "agent": "WhatsApp Receiver",
+      "settings": { "WhatsApp Profile": "{whatsApp} (Meta)" }
+    },
+    {
+      "id": "aiTextGenerator",
+      "agent": "AI Text Generator",
+      "settings": {
+        "User Prompt": "Extract the new joiner's name, department and joining date from this HR email: {{nodes.MailWatcher1.subject}}"
+      },
+      "_comment": "No profile and no API key: the application's mock AI."
+    },
+    {
+      "id": "httpClient",
+      "agent": "HTTP Client",
+      "settings": {
+        "URL": "https://hr-api.automation.invalid/employees",
+        "Method": "POST",
+        "Body (JSON or key=value lines)": "{\"employeeCode\": \"{{nodes.Formula1.EmployeeCode}}\"}"
+      }
+    },
+    {
+      "id": "excelReader",
+      "agent": "Excel Reader",
+      "settings": {
+        "Excel File Path": "D:\\Automation\\Onboarding\\payroll-{suffix}.xlsx",
+        "Route Rows to Target Workflow": "{flow}"
+      }
+    },
+    {
+      "id": "excelWriter",
+      "agent": "Excel / CSV Writer",
+      "settings": {
+        "Output File Path": "D:\\Automation\\Onboarding\\new-joiners-{suffix}.csv",
+        "File Format": "CSV (.csv)",
+        "Write Mode": "Append to existing",
+        "Data Source": "[{\"Employee\":\"Asha Raman\",\"Department\":\"Finance\",\"JoiningDate\":\"2027-01-04\"}]"
+      }
+    },
+    {
+      "id": "sqlAgent",
+      "agent": "SQL Agent",
+      "settings": {
+        "Database Connection Profile": "{database} (192.168.1.145/oisonboard)",
+        "SQL Query": "SELECT EmployeeId, FullName FROM Employees WHERE EmployeeCode = '{{nodes.Formula1.EmployeeCode}}'"
+      }
+    },
+    {
+      "id": "mailSender",
+      "agent": "Mail Sender",
+      "settings": {
+        "Mail Account Profile": "{mail} (SMTP)",
+        "Email Template": "{template}",
+        "Recipient Email (To)": "new.joiner@example.com"
+      }
+    },
+    {
+      "id": "whatsAppSender",
+      "agent": "WhatsApp Sender",
+      "settings": {
+        "WhatsApp Profile": "{whatsApp} (Meta)",
+        "Recipient Phone Number (To)": "+15550100001",
+        "Message Body": "Welcome aboard! Your manager has approved your onboarding."
+      }
+    },
+    {
+      "id": "msTeams",
+      "agent": "MS Teams",
+      "settings": {
+        "Microsoft Teams Profile": "{teams}",
+        "Message Title / Header": "New joiner approved",
+        "Message Content": "Onboarding for {{nodes.Formula1.EmployeeCode}} has been approved."
+      }
+    },
+    {
+      "id": "wfmApproval",
+      "agent": "WFM Approval",
+      "settings": {
+        "Manual Flow ID (Direct Entry)": 1,
+        "Comments / Description": "Manager approval for new joiner {{nodes.Formula1.EmployeeCode}}"
+      }
+    },
+    { "id": "delayStep", "agent": "Delay Step", "settings": { "Delay (Seconds)": 1 } },
+    {
+      "id": "conditionBranch",
+      "agent": "Condition Branch",
+      "settings": { "e.g. {{nodes.AiAgent.text}}": "Standard", "e.g. Approved": "Standard" },
+      "_comment": "Onboarding type 'Standard' needs no manager approval, so every run takes the true path and never reaches the agents that contact real systems."
+    },
+    {
+      "id": "loop",
+      "agent": "Loop / For Each",
+      "settings": { "Input Array Source": "[\"Offer Letter\",\"ID Proof\",\"Bank Details\"]" }
+    },
+    {
+      "id": "codeScript",
+      "agent": "Code / Script Agent",
+      "settings": { "Programming Language": "JavaScript (Node.js)", "Timeout (seconds)": 30 }
+    },
+    { "id": "end", "agent": "Workflow End" },
+    {
+      "id": "formula",
+      "agent": "Formula",
+      "settings": {
+        "e.g. Prefix, senderDomain, cleanBody": "EmployeeCode",
+        "e.g. LEFT({{nodes.MailWatcher1.subject}}, 4)": "UPPER(LEFT(\"Asha Raman\", 3))"
+      }
+    }
+  ],
+  "connections": [
+    { "from": "folderWatcher", "to": "excelWriter" },
+    { "from": "excelWriter", "to": "conditionBranch" },
+    { "from": "mailWatcher", "to": "aiTextGenerator" },
+    { "from": "aiTextGenerator", "to": "formula" },
+    { "from": "formula", "to": "conditionBranch" },
+    { "from": "whatsAppReceiver", "to": "codeScript" },
+    { "from": "codeScript", "to": "conditionBranch" },
+    { "from": "conditionBranch", "port": "true", "to": "loop" },
+    { "from": "loop", "port": "loop", "to": "delayStep" },
+    { "from": "delayStep", "to": "end" },
+    { "from": "loop", "port": "done", "to": "mailSender" },
+    { "from": "mailSender", "to": "end" },
+    { "from": "conditionBranch", "port": "false", "to": "sqlAgent" },
+    { "from": "sqlAgent", "to": "httpClient" },
+    { "from": "httpClient", "to": "excelReader" },
+    { "from": "excelReader", "to": "wfmApproval" },
+    { "from": "wfmApproval", "port": "approved", "to": "whatsAppSender" },
+    { "from": "whatsAppSender", "to": "msTeams" },
+    { "from": "msTeams", "to": "end" },
+    { "from": "wfmApproval", "port": "rejected", "to": "end" }
+  ],
+  "update": {
+    "delayStep": { "Delay (Seconds)": 2 },
+    "loop": {
+      "Input Array Source": "[\"Offer Letter\",\"ID Proof\",\"Bank Details\",\"Tax Declaration\"]"
+    },
+    "mailSender": { "Recipient Email (To)": "hr.desk@example.com" }
+  },
+  "run": {
+    "_comment": "Agents a run must pass through, and agents it must never reach.",
+    "executed": [
+      "folderWatcher",
+      "mailWatcher",
+      "whatsAppReceiver",
+      "excelWriter",
+      "aiTextGenerator",
+      "formula",
+      "codeScript",
+      "conditionBranch",
+      "loop",
+      "delayStep",
+      "mailSender",
+      "end"
+    ],
+    "notExecuted": [
+      "sqlAgent",
+      "httpClient",
+      "excelReader",
+      "wfmApproval",
+      "whatsAppSender",
+      "msTeams"
+    ]
+  }
+}
