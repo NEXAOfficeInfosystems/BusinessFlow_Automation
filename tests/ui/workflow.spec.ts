@@ -121,6 +121,8 @@ class FlowBuilder {
 }
 
 test.describe('Workflow and Recycle Bin', () => {
+  // Intentional environment guard, not a disabled test: runs only where data may be changed.
+  // eslint-disable-next-line playwright/no-skipped-test
   test.skip(!config.allowDestructive, 'Data-changing tests are disabled for this environment');
 
   test(
@@ -147,11 +149,17 @@ test.describe('Workflow and Recycle Bin', () => {
        * Audit Logs lists the runs of a workflow. The flow is never run, so when it exists it must be
        * in the "Workflow Name" filter with no runs; once deleted it must leave the filter.
        */
-      const expectInAuditLogs = async (listed: boolean): Promise<void> => {
+      const openAuditLogs = async (): Promise<void> => {
         await auditLog.openFromMenu();
         await auditLog.waitUntilLoaded();
-        await expect(auditLog.workflowOption(flowName)).toHaveCount(listed ? 1 : 0);
-        if (!listed) return;
+      };
+      const expectNotInAuditLogs = async (): Promise<void> => {
+        await openAuditLogs();
+        await expect(auditLog.workflowOption(flowName)).toHaveCount(0);
+      };
+      const expectListedInAuditLogs = async (): Promise<void> => {
+        await openAuditLogs();
+        await expect(auditLog.workflowOption(flowName)).toHaveCount(1);
         await auditLog.filterByWorkflow(flowName);
         await expect(auditLog.emptyMessage).toBeVisible();
         await expect(auditLog.executionCards).toHaveCount(0);
@@ -179,7 +187,7 @@ test.describe('Workflow and Recycle Bin', () => {
         });
 
         await test.step('Audit Logs: the flow is listed, with no runs', async () => {
-          await expectInAuditLogs(true);
+          await expectListedInAuditLogs();
           await workflow.openFromMenu();
           await workflow.openFlow(flowName);
         });
@@ -201,7 +209,7 @@ test.describe('Workflow and Recycle Bin', () => {
         });
 
         await test.step('Audit Logs: the deleted flow is no longer listed', async () => {
-          await expectInAuditLogs(false);
+          await expectNotInAuditLogs();
         });
 
         await test.step('Restore it from the Recycle Bin', async () => {
@@ -219,7 +227,7 @@ test.describe('Workflow and Recycle Bin', () => {
         });
 
         await test.step('Audit Logs: the restored flow is listed again, with no runs', async () => {
-          await expectInAuditLogs(true);
+          await expectListedInAuditLogs();
           await workflow.openFromMenu();
           await workflow.openFlow(flowName);
         });
@@ -233,25 +241,16 @@ test.describe('Workflow and Recycle Bin', () => {
           await recycleBin.deletePermanently(flowName);
           await workflow.openFromMenu();
           expect(await workflow.hasFlow(flowName), 'The flow is gone for good').toBe(false);
-          await expectInAuditLogs(false);
+          await expectNotInAuditLogs();
         });
       } finally {
         await test.step('Clean up', async () => {
           // A failed step can leave a window open; reloading closes it.
           await businessFlowPage.reload();
           await workflow.openFromMenu();
-          if (await workflow.hasFlow(flowName)) {
-            await workflow.openFlow(flowName);
-            await workflow.deleteFlow(flowName);
-          }
+          await workflow.deleteFlowIfPresent(flowName);
           await recycleBin.openFromMenu();
-          // The list loads after the page opens, so give the row a moment to appear.
-          const inBin = await recycleBin
-            .row(flowName)
-            .root.waitFor({ timeout: 10_000 })
-            .then(() => true)
-            .catch(() => false);
-          if (inBin) await recycleBin.deletePermanently(flowName);
+          await recycleBin.deletePermanentlyIfPresent(flowName);
         });
       }
     },

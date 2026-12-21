@@ -331,6 +331,13 @@ export class BusinessFlowWorkflowPage extends BusinessFlowBasePage {
     await expect(this.selectedFlowName).not.toHaveText(name);
   }
 
+  /** Cleanup: moves the workflow to the Recycle Bin if it still exists. */
+  async deleteFlowIfPresent(name: string): Promise<void> {
+    if (!(await this.hasFlow(name))) return;
+    await this.openFlow(name);
+    await this.deleteFlow(name);
+  }
+
   private apiUrl(path: string): string {
     return `${new URL(this.page.url()).origin}/OISBusinessFlow/api/${path}`;
   }

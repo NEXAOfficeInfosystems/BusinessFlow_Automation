@@ -53,7 +53,7 @@ export default defineConfig({
     headless: config.isCI,
     launchOptions: { slowMo: config.slowMo },
     trace: 'retain-on-failure',
-    screenshot: { mode: 'on', fullPage: true }
+    screenshot: { mode: 'on', fullPage: true },
     //video: 'retain-on-failure',
   },
 

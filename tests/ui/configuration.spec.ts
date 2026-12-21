@@ -142,14 +142,15 @@ async function manageProfile<T extends ProfileTab>(
       await configuration.openFromMenu();
       await configuration.openTab(tab);
       for (const leftover of [name, newName]) {
-        const card = configuration.profile(leftover);
-        if (await card.root.isVisible()) await card.delete();
+        await configuration.profile(leftover).deleteIfPresent();
       }
     });
   }
 }
 
 test.describe('Configuration', () => {
+  // Intentional environment guard, not a disabled test: runs only where data may be changed.
+  // eslint-disable-next-line playwright/no-skipped-test
   test.skip(!config.allowDestructive, 'Data-changing tests are disabled for this environment');
 
   test(

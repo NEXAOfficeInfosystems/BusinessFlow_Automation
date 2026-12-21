@@ -16,7 +16,6 @@ import type {
   ProfileTab,
 } from '@pages/application/businessflow-configuration.page';
 import type { AgentName, SavedWorkflow } from '@pages/application/businessflow-workflow.page';
-import { SuiteDashboardPage } from '@pages/application/suite-dashboard.page';
 import { config } from '@utils/config';
 import { readProfileSecrets } from '@utils/profile-secrets';
 import { attachScreenshot } from '@utils/screenshot';
@@ -135,6 +134,7 @@ class E2ERun {
     }
     try {
       const details = await test.step(step, () => this.withFailureEvidence(step, body));
+
       this.stages.push({ area: 'Stage', item, outcome: 'Passed', details: details ?? '' });
       this.passed.add(number);
     } catch (error) {
@@ -149,6 +149,7 @@ class E2ERun {
     const step = `${area} · ${item}`;
     try {
       const details = await test.step(step, () => this.withFailureEvidence(step, body));
+
       this.record(area, item, 'Passed', details ?? '');
       return true;
     } catch (error) {
@@ -251,16 +252,65 @@ function firstLine(error: unknown): string {
   return text.replace(ANSI_COLOUR, '').split('\n')[0];
 }
 
+/** One agent of each kind, so the application names it "<agent> 1". */
+function nodeName(id: string): string {
+  return `${DATA.agents.find((agent) => agent.id === id)?.agent} 1`;
+}
+
+/** The canvas node added for an agent of the plan; fails when it was never added. */
+function requireNode(nodes: Map<string, CanvasNodeComponent>, id: string): CanvasNodeComponent {
+  const found = nodes.get(id);
+  if (!found) throw new Error(`Agent "${id}" is not on the canvas`);
+  return found;
+}
+
+/** Report label of a connection, e.g. "Branch 1 (true) → End". */
+function connectionLabel(link: ConnectionPlan): string {
+  const port = link.port ? ` (${link.port})` : '';
+  const target = link.to === 'end' ? 'End' : nodeName(link.to);
+  return `${nodeName(link.from)}${port} → ${target}`;
+}
+
+/**
+ * The connection rules the application enforces, plus: every agent but a trigger has an input.
+ * Returns the problems found; an empty list means the flow is fully connected.
+ */
+function connectionProblems(saved: SavedWorkflow): string[] {
+  const out = (id: string, port?: string): boolean =>
+    saved.connections.some((c) => c.sourceNodeId === id && (!port || c.sourcePort === port));
+  const problems: string[] = [];
+  for (const n of saved.nodes) {
+    const hasInput = saved.connections.some((c) => c.targetNodeId === n.id);
+    if (!TRIGGERS.has(n.type) && !hasInput) problems.push(`${n.name} has no input`);
+    if (n.type === 'WorkflowEnd') {
+      if (out(n.id)) problems.push(`${n.name} must not have an output`);
+    } else if (n.type === 'Branch') {
+      if (!out(n.id, 'true') || !out(n.id, 'false'))
+        problems.push(`${n.name} needs true and false`);
+    } else if (n.type === 'WfmAgent') {
+      if (!out(n.id, 'approved') || !out(n.id, 'rejected'))
+        problems.push(`${n.name} needs approved and rejected`);
+    } else if (n.type === 'LoopIterator') {
+      if (!out(n.id, 'loop') || !out(n.id, 'done')) problems.push(`${n.name} needs loop and done`);
+    } else if (!out(n.id)) {
+      problems.push(`${n.name} has no output`);
+    }
+  }
+  return problems;
+}
+
 // ---------------------------------------------------------------------------------------------
 // The test
 // ---------------------------------------------------------------------------------------------
 
 test.describe('Business Flow E2E', () => {
+  // Intentional environment guard, not a disabled test: runs only where data may be changed.
+  // eslint-disable-next-line playwright/no-skipped-test
   test.skip(!config.allowDestructive, 'Data-changing tests are disabled for this environment');
 
   test(
     'Configurations, workflow with every agent, run, delete / restore, cleanup and Audit Logs',
-    { tag: ['@e2e','@smoke','@regression'] },
+    { tag: ['@e2e', '@smoke', '@regression'] },
     async ({ businessFlowPage: page }) => {
       test.setTimeout(45 * 60_000);
       const { configuration, workflow, recycleBin, auditLog } = new BusinessFlowPages(page);
@@ -315,14 +365,7 @@ test.describe('Business Flow E2E', () => {
 
       let flowId = '';
       const nodes = new Map<string, CanvasNodeComponent>();
-      const node = (id: string): CanvasNodeComponent => {
-        const found = nodes.get(id);
-        if (!found) throw new Error(`Agent "${id}" is not on the canvas`);
-        return found;
-      };
-      /** One agent of each kind, so the application names it "<agent> 1". */
-      const nodeName = (id: string): string =>
-        `${DATA.agents.find((agent) => agent.id === id)?.agent} 1`;
+      const node = (id: string): CanvasNodeComponent => requireNode(nodes, id);
       const runIds: string[] = [];
       /** The runs Audit Logs lists for the flow while it is active (a deleted flow cannot be filtered). */
       let recordedRuns: RunSummary[] = [];
@@ -354,28 +397,9 @@ test.describe('Business Flow E2E', () => {
 
       /** The connection rules the application enforces, plus: every agent but a trigger has an input. */
       const expectFullyConnected = (saved: SavedWorkflow): string => {
-        const out = (id: string, port?: string): boolean =>
-          saved.connections.some((c) => c.sourceNodeId === id && (!port || c.sourcePort === port));
-        const problems: string[] = [];
-        for (const n of saved.nodes) {
-          const hasInput = saved.connections.some((c) => c.targetNodeId === n.id);
-          if (!TRIGGERS.has(n.type) && !hasInput) problems.push(`${n.name} has no input`);
-          if (n.type === 'WorkflowEnd') {
-            if (out(n.id)) problems.push(`${n.name} must not have an output`);
-          } else if (n.type === 'Branch') {
-            if (!out(n.id, 'true') || !out(n.id, 'false'))
-              problems.push(`${n.name} needs true and false`);
-          } else if (n.type === 'WfmAgent') {
-            if (!out(n.id, 'approved') || !out(n.id, 'rejected'))
-              problems.push(`${n.name} needs approved and rejected`);
-          } else if (n.type === 'LoopIterator') {
-            if (!out(n.id, 'loop') || !out(n.id, 'done'))
-              problems.push(`${n.name} needs loop and done`);
-          } else if (!out(n.id)) {
-            problems.push(`${n.name} has no output`);
-          }
-        }
-        expect(problems, 'Disconnected agents or incomplete connections').toEqual([]);
+        expect(connectionProblems(saved), 'Disconnected agents or incomplete connections').toEqual(
+          [],
+        );
         return `${saved.nodes.length} nodes, ${saved.connections.length} connections, none disconnected`;
       };
 
@@ -389,6 +413,7 @@ test.describe('Business Flow E2E', () => {
           await run.evidence(`${area}: ${result}`, workflow.canvas);
           return result;
         });
+
         for (const agent of DATA.agents.filter((a) => a.settings)) {
           await run.check(area, `${agent.agent} settings`, async () => {
             await workflow.expectConfigured(
@@ -408,7 +433,9 @@ test.describe('Business Flow E2E', () => {
           await run.evidence(`${area}: flow finished (run ${id.slice(0, 8)})`);
           return id;
         });
+
         runIds.push(executionId);
+
         const timeline = await test.step(`${area} · Open the run in Audit Logs`, async () => {
           await auditLog.openFromMenu();
           await auditLog.waitUntilLoaded();
@@ -418,6 +445,7 @@ test.describe('Business Flow E2E', () => {
           await run.evidence(`${area}: run ${executionId.slice(0, 8)} SUCCESS with its timeline`);
           return nodesRun;
         });
+
         for (const id of DATA.run.executed) {
           await run.check(area, `Ran ${nodeName(id)}`, async () => {
             expect(timeline, `${nodeName(id)} ran`).toContain(nodeName(id));
@@ -561,10 +589,7 @@ test.describe('Business Flow E2E', () => {
         const connect = async (area: string, links: ConnectionPlan[]): Promise<string> => {
           await showFlow();
           for (const link of links) {
-            const label = `${nodeName(link.from)}${link.port ? ` (${link.port})` : ''} → ${
-              link.to === 'end' ? 'End' : nodeName(link.to)
-            }`;
-            await run.check(area, label, async () => {
+            await run.check(area, connectionLabel(link), async () => {
               await workflow.connect(node(link.from), node(link.to), link.port);
             });
           }
@@ -648,6 +673,7 @@ test.describe('Business Flow E2E', () => {
           await workflow.openFlow(flowName);
           await run.evidence('Restored workflow on the canvas', workflow.canvas);
           const result = await runAndValidate('Run after restore');
+
           // Other workflows on QA run every few seconds, so the flow's runs are read by its filter.
           await test.step('Audit Logs · Read the runs of this workflow', async () => {
             await auditLog.filterByWorkflow(flowName);
@@ -655,6 +681,7 @@ test.describe('Business Flow E2E', () => {
             await run.evidence(`Audit Logs: ${recordedRuns.length} runs of ${flowName}`);
             await auditLog.resetFilters();
           });
+
           return result;
         });
 
@@ -737,23 +764,17 @@ test.describe('Business Flow E2E', () => {
           await page.reload();
           await workflow.openFromMenu();
           // The agreed end state is "in the Recycle Bin", so a leftover workflow is only deleted.
-          if (await workflow.hasFlow(flowName)) {
-            await workflow.openFlow(flowName);
-            await workflow.deleteFlow(flowName);
-          }
+          await workflow.deleteFlowIfPresent(flowName);
           await configuration.openFromMenu();
           for (const tab of createdProfiles) {
             await configuration.openTab(tab);
-            const card = configuration.profile(profileName[tab]);
-            const listed = await card.root
-              .waitFor({ timeout: 10_000 })
-              .then(() => true)
-              .catch(() => false);
-            if (listed) await card.delete();
+            // The tab loads its list after opening, so give the card a moment to appear.
+            await configuration.profile(profileName[tab]).deleteIfPresent(10_000);
           }
         });
 
         //Once the Logout Bug Fix is deployed, uncomment the following code to log out of Business Flow and verify that the Suite dashboard is shown.
+        // Also restore the import: import { SuiteDashboardPage } from '@pages/application/suite-dashboard.page';
         // // Last, so that the cleanup above still has a signed-in session.
         // // Expected: the Business Flow tab closes and the Suite dashboard that opened it is shown.
         // await run.stage(20, 'Log out of Business Flow', [], async () => {

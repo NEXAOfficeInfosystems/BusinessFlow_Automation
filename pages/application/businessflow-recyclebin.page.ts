@@ -40,4 +40,16 @@ export class BusinessFlowRecycleBinPage extends BusinessFlowBasePage {
     await this.dialog.accept('Deleted');
     await expect(row.root).toBeHidden();
   }
+
+  /**
+   * Cleanup: deletes the workflow for good if it is in the Recycle Bin. The list loads after the
+   * page opens, so the row is given `timeout` ms to appear.
+   */
+  async deletePermanentlyIfPresent(name: string, timeout = 10_000): Promise<void> {
+    const inBin = await this.row(name)
+      .root.waitFor({ timeout })
+      .then(() => true)
+      .catch(() => false);
+    if (inBin) await this.deletePermanently(name);
+  }
 }

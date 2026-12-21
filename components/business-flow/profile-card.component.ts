@@ -52,6 +52,20 @@ export class ProfileCardComponent {
   }
 
   /**
+   * Cleanup: deletes the profile if it is listed. With `timeout` the card is given that many ms to
+   * appear (a freshly opened tab loads its list late); without it, only the current state counts.
+   */
+  async deleteIfPresent(timeout?: number): Promise<void> {
+    const listed = timeout
+      ? await this.root
+          .waitFor({ timeout })
+          .then(() => true)
+          .catch(() => false)
+      : await this.root.isVisible();
+    if (listed) await this.delete();
+  }
+
+  /**
    * Runs the connection test and returns the result shown on the card. For AI and MS Teams profiles
    * a log window opens as well: close it with BusinessFlowConfigurationPage.testLogs.
    */
