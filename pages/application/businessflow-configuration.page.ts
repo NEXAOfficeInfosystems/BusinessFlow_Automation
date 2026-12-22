@@ -111,6 +111,14 @@ export class BusinessFlowConfigurationPage extends BusinessFlowBasePage {
     await expect(this.loadingIndicator).toBeHidden();
   }
 
+  /**
+   * Waits until a profile tab shows its list: at least one card, or the empty message. The loading
+   * indicator can appear only after openTab has checked it, so that check alone is not enough.
+   */
+  async waitForProfileList(): Promise<void> {
+    await expect(this.profileCards.first().or(this.emptyState)).toBeVisible();
+  }
+
   /** Opens the tab and its "Add" window. Continue with fill() and save() on the returned form. */
   async openAddForm<T extends ProfileTab>(tab: T): Promise<ProfileForms[T]> {
     await this.openTab(tab);

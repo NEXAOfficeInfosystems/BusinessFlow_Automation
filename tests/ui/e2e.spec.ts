@@ -247,9 +247,26 @@ class E2ERun {
 /** Playwright colours its messages with ANSI codes; the report is plain text. */
 const ANSI_COLOUR = new RegExp(`${String.fromCharCode(27)}\\[\\d+m`, 'g');
 
+/** The first line of an error, plus its "Expected:" / "Received:" lines so the report shows why. */
 function firstLine(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
-  return text.replace(ANSI_COLOUR, '').split('\n')[0];
+  const lines = text.replace(ANSI_COLOUR, '').split('\n');
+  const values = lines
+    .map((line) => line.trim())
+    .filter((line) => /^(Expected|Received):/.test(line));
+  return [lines[0], ...values].join(' | ');
+}
+
+/** Why two sorted lists of profile names differ, e.g. "added: A, B; missing: C". */
+function nameDifference(before: string[], after: string[]): string {
+  const added = after.filter((name) => !before.includes(name));
+  const missing = before.filter((name) => !after.includes(name));
+  return [
+    added.length > 0 && `added: ${added.join(', ')}`,
+    missing.length > 0 && `missing: ${missing.join(', ')}`,
+  ]
+    .filter(Boolean)
+    .join('; ');
 }
 
 /** One agent of each kind, so the application names it "<agent> 1". */
@@ -372,6 +389,7 @@ test.describe('Business Flow E2E', () => {
 
       const profileNamesOn = async (tab: ProfileTab): Promise<string[]> => {
         await configuration.openTab(tab);
+        await configuration.waitForProfileList();
         return (
           await configuration.profileCards
             .locator('.profile-info')
@@ -716,7 +734,9 @@ test.describe('Business Flow E2E', () => {
           }
           for (const tab of PROFILE_TABS) {
             await run.check('Existing data untouched', tab, async () => {
-              expect(await profileNamesOn(tab)).toEqual(existingProfiles.get(tab));
+              const before = existingProfiles.get(tab) ?? [];
+              const after = await profileNamesOn(tab);
+              expect(after, nameDifference(before, after)).toEqual(before);
             });
           }
           run.assertArea('Existing data untouched');

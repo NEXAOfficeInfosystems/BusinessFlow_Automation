@@ -313,8 +313,13 @@ export class BusinessFlowWorkflowPage extends BusinessFlowBasePage {
   /** Opens the Configure window of an agent, checks the settings and closes it unchanged. */
   async expectConfigured(node: CanvasNodeComponent, settings: AgentSettings): Promise<void> {
     await this.openConfig(node);
-    await this.config.expectValues(settings);
-    await this.config.close();
+    try {
+      await this.config.expectValues(settings);
+    } finally {
+      // Close even when a value is wrong: an open window covers the canvas, and every later
+      // click on it would time out.
+      await this.config.close();
+    }
   }
 
   async openConfig(node: CanvasNodeComponent): Promise<AgentConfigComponent> {
