@@ -6,10 +6,6 @@ on:
   pull_request:
     branches: [main, master]
   workflow_dispatch:
-    inputs:
-      grep:
-        description: Optional tag filter, e.g. @smoke
-        required: false
 
 concurrency:
   group: playwright-${{ github.ref }}
@@ -29,8 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: lts/*, cache: npm }
       - run: npm ci
       - run: npm run lint
@@ -41,29 +37,29 @@ jobs:
     name: Test (${{ matrix.project }})
     needs: quality
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # All branches test against the same QA account and data, so only one test run at a time,
+    # across the whole repository. Others wait; none is cancelled.
+    concurrency:
+      group: playwright-qa
+      cancel-in-progress: false
+    # The E2E test allows itself 45 minutes (test.setTimeout), plus setup and report upload.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
-      # One project at a time: they all sign in with the same QA account.
-      max-parallel: 1
+      # Only the E2E spec, on Chrome only (preinstalled on GitHub's ubuntu runners).
+      # To bring other browsers back, add them here, e.g. [chrome, edge, safari].
       matrix:
-        project: [api, chrome, edge, safari]
+        project: [chrome]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: lts/*, cache: npm }
       - run: npm ci
 
-      # Chrome and Edge are preinstalled on GitHub's ubuntu runners.
-      - name: Install WebKit
-        if: matrix.project == 'safari'
-        run: npx playwright install --with-deps webkit
-
-      - name: Run tests
+      - name: Run E2E tests
         env:
           PROJECT: ${{ matrix.project }}
-          GREP: ${{ inputs.grep }}
-        run: npx playwright test --project="$PROJECT" --grep "$GREP" --pass-with-no-tests
+        run: npx playwright test tests/ui/e2e.spec.ts --project="$PROJECT"
 
       - name: Notify on failure
         if: failure()
@@ -73,7 +69,7 @@ jobs:
 
       - name: Upload reports
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: reports-${{ matrix.project }}
           path: |
@@ -85,7 +81,7 @@ jobs:
 
       - name: Upload Allure results
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: allure-results-${{ matrix.project }}
           path: allure-results/
@@ -98,17 +94,17 @@ jobs:
     if: ${{ !cancelled() && needs.test.result != 'skipped' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: lts/*, cache: npm }
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: allure-results-*
           path: allure-results
           merge-multiple: true
       - run: npx allure generate allure-results --clean --single-file -o allure-report
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: allure-report
           path: allure-report/

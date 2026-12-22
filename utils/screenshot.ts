@@ -1,4 +1,5 @@
-import { test, type Page } from '@playwright/test';
+import { test, type Locator, type Page } from '@playwright/test';
+import { attachment } from 'allure-js-commons';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getLogger } from './logger';
@@ -19,4 +20,17 @@ export async function takeScreenshot(page: Page, name = 'Screenshot'): Promise<s
 
   log.info(`Screenshot saved: ${filePath}`);
   return filePath;
+}
+
+/**
+ * Attaches a screenshot to the Allure step that is running, as evidence of what the step proves.
+ * With `target` only that element is captured (a card, the canvas, a panel); when it cannot be
+ * captured, the visible page is attached instead. Nothing is saved to disk.
+ */
+export async function attachScreenshot(page: Page, name: string, target?: Locator): Promise<void> {
+  const element = target
+    ? await target.screenshot({ animations: 'disabled', timeout: 5_000 }).catch(() => undefined)
+    : undefined;
+  const body = element ?? (await page.screenshot({ animations: 'disabled' }));
+  await attachment(name, body, 'image/png');
 }

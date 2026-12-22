@@ -68,7 +68,7 @@ export const config = {
   baseUrl: process.env.BASE_URL || environment.baseUrl,
   apiBaseUrl: process.env.API_BASE_URL || environment.apiBaseUrl,
   allowDestructive: environment.allowDestructive,
-  retries: toInt('RETRIES', isCI ? 2 : 0),
+  retries: toInt('RETRIES', isCI ? 1 : 0),
   workers: parseWorkers(process.env.WORKERS) ?? 1,
   slowMo,
   timeouts: {
