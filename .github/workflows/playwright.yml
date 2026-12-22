@@ -37,6 +37,11 @@ jobs:
     name: Test (${{ matrix.project }})
     needs: quality
     runs-on: ubuntu-latest
+    # All branches test against the same QA account and data, so only one test run at a time,
+    # across the whole repository. Others wait; none is cancelled.
+    concurrency:
+      group: playwright-qa
+      cancel-in-progress: false
     # The E2E test allows itself 45 minutes (test.setTimeout), plus setup and report upload.
     timeout-minutes: 60
     strategy:

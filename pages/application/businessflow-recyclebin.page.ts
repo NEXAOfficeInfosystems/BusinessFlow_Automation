@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { RecycleBinRowComponent } from '@components/business-flow/recycle-bin-row.component';
 import { BusinessFlowBasePage } from '@pages/base/businessflow-base.page';
+import { appears } from '@utils/wait';
 
 /** Business Flow Recycle Bin: deleted workflows, which can be restored or deleted permanently. */
 export class BusinessFlowRecycleBinPage extends BusinessFlowBasePage {
@@ -46,10 +47,6 @@ export class BusinessFlowRecycleBinPage extends BusinessFlowBasePage {
    * page opens, so the row is given `timeout` ms to appear.
    */
   async deletePermanentlyIfPresent(name: string, timeout = 10_000): Promise<void> {
-    const inBin = await this.row(name)
-      .root.waitFor({ timeout })
-      .then(() => true)
-      .catch(() => false);
-    if (inBin) await this.deletePermanently(name);
+    if (await appears(this.row(name).root, timeout)) await this.deletePermanently(name);
   }
 }

@@ -63,12 +63,18 @@ export default defineConfig({
 
     // Chrome and Edge use the installed browsers; Safari uses Playwright's WebKit engine.
     // Local runs open Chrome maximized at 100% zoom, whatever the Windows display scaling, and the
-    // page fills the window (no fixed viewport). CI keeps the fixed desktop viewport.
+    // page fills the window (no fixed viewport). CI uses a fixed 1920x1080 viewport.
     {
       name: 'chrome',
       testIgnore: '**/tests/api/**',
+      // CI: a full-HD viewport, closer to a maximized local window, so that every agent of the
+      // E2E flow fits on the canvas without scrolling (ports must be in view to be connected).
       use: config.isCI
-        ? { ...devices['Desktop Chrome'], channel: 'chrome' }
+        ? {
+            ...devices['Desktop Chrome'],
+            channel: 'chrome',
+            viewport: { width: 1920, height: 1080 },
+          }
         : {
             channel: 'chrome',
             viewport: null,

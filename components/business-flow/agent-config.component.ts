@@ -49,7 +49,12 @@ export class AgentConfigComponent {
       const control = this.control(name, value);
       if (typeof value === 'boolean') await control.setChecked(value);
       else if (await this.isList(control)) await control.selectOption({ label: String(value) });
-      else await control.fill(String(value));
+      else {
+        await control.fill(String(value));
+        // Some fields (e.g. Folder Watcher's "File Pattern Filter") only take the value on
+        // "change", which the browser fires when the field loses focus.
+        await control.blur();
+      }
     }
   }
 

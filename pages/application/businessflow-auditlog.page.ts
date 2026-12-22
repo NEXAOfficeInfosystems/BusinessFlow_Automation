@@ -4,6 +4,7 @@ import { ExecutionDetailComponent } from '@components/business-flow/execution-de
 import { ENDPOINTS } from '@constants/index';
 import { BusinessFlowBasePage } from '@pages/base/businessflow-base.page';
 import { escapeRegExp } from '@utils/helpers';
+import { settledTexts } from '@utils/wait';
 
 /** A run as the list shows it. */
 export interface RunSummary {
@@ -149,9 +150,32 @@ export class BusinessFlowAuditLogPage extends BusinessFlowBasePage {
     await expect(card.root).toHaveClass(/\bactive\b/);
     await expect(this.detail.executionId).toHaveText(executionId);
     await expect(this.detail.timelineNodes.first()).toBeVisible();
-    return (await this.detail.timelineNodes.locator('.node-name').allInnerTexts()).map((name) =>
-      name.trim(),
-    );
+    // The timeline can still be filling in when its first step shows: read it once it is complete.
+    return settledTexts(this.detail.timelineNodes.locator('.node-name'), {
+      what: 'The run timeline',
+    });
+  }
+
+  /**
+   * Waits until the run shows `status` (e.g. /success/i) in the list filtered by `workflowName`.
+   * The list does not refresh by itself, and choosing the workflow that is already selected does
+   * not load it again, so each try reloads the page and applies the filter from scratch. Leaves
+   * the list filtered by `workflowName`.
+   */
+  async waitForRunStatus(
+    workflowName: string,
+    executionId: string,
+    status: string | RegExp,
+    timeout = 120_000,
+  ): Promise<void> {
+    const card = this.executionById(executionId);
+    await expect(async () => {
+      await this.page.reload();
+      await this.openFromMenu();
+      await this.waitUntilLoaded();
+      await this.filterByWorkflow(workflowName);
+      await expect(card.status).toHaveText(status, { timeout: 5_000 });
+    }).toPass({ intervals: [2_000, 5_000, 10_000], timeout });
   }
 
   async export(): Promise<Download> {

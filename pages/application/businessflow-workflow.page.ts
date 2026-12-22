@@ -179,6 +179,11 @@ export class BusinessFlowWorkflowPage extends BusinessFlowBasePage {
     const response = await started;
     expect(response.ok(), 'The run is started').toBe(true);
     const { executionId } = (await response.json()) as { executionId: string };
+    // The badge still says IDLE right after the click, so first wait for it to show the run. A
+    // very short run can be over before that is seen: then the badge is already IDLE again.
+    await expect(this.executionStatus)
+      .not.toContainText('IDLE', { ignoreCase: true, timeout: 10_000 })
+      .catch(() => undefined);
     await expect(this.executionStatus).toContainText('IDLE', { ignoreCase: true, timeout });
     return executionId;
   }
@@ -207,6 +212,20 @@ export class BusinessFlowWorkflowPage extends BusinessFlowBasePage {
     await this.flowSelector.click();
     await expect(this.flowOptions.first()).toBeHidden();
     return found;
+  }
+
+  /**
+   * Checks that the workflow is (or, with `listed` false, is no longer) in the selector. The list
+   * can lag behind a create, delete or restore, so it is opened again until it agrees.
+   */
+  async expectFlowListed(name: string, listed = true, timeout = 30_000): Promise<void> {
+    await expect
+      .poll(() => this.hasFlow(name), {
+        message: `"${name}" is ${listed ? '' : 'not '}in the workflow selector`,
+        intervals: [1_000, 2_000, 5_000],
+        timeout,
+      })
+      .toBe(listed);
   }
 
   /**
@@ -307,6 +326,9 @@ export class BusinessFlowWorkflowPage extends BusinessFlowBasePage {
   async configure(node: CanvasNodeComponent, settings: AgentSettings): Promise<void> {
     await this.openConfig(node);
     await this.config.fill(settings);
+    // The window can apply its defaults (e.g. "*.*") after opening: check nothing was reset
+    // before saving, so a lost value fails here and not only after a reload.
+    await this.config.expectValues(settings);
     await this.saved(() => this.config.save());
   }
 
@@ -325,6 +347,8 @@ export class BusinessFlowWorkflowPage extends BusinessFlowBasePage {
   async openConfig(node: CanvasNodeComponent): Promise<AgentConfigComponent> {
     await node.configureButton.click();
     await expect(this.config.root).toBeVisible();
+    // The agent name is filled in with the rest of the form: once it shows, the form is loaded.
+    await expect(this.config.agentNameInput).not.toHaveValue('');
     return this.config;
   }
 

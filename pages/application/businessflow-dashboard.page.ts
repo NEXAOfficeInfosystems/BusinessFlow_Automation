@@ -114,8 +114,10 @@ export class BusinessFlowDashboardPage extends BusinessFlowBasePage {
   async importAsNewWorkflow(filePath: string, name: string): Promise<void> {
     await this.chooseImportFile(filePath);
     // The "Update Existing" question is asked only when the workflow already exists.
+    // Decide by the title, which has been waited for, not by whether the prompt has rendered yet.
     await this.dialog.expectOpen(/^(Update Existing Workflow\?|Import Workflow)$/);
-    if (!(await this.dialog.promptInput.isVisible())) {
+    const title = (await this.dialog.title.innerText()).trim();
+    if (title === 'Update Existing Workflow?') {
       await this.dialog.dismiss('Update Existing Workflow?');
     }
     await this.dialog.accept('Import Workflow', name);

@@ -24,6 +24,7 @@ import {
   type WhatsAppProfile,
 } from '@components/business-flow/profile-forms.component';
 import { BusinessFlowBasePage } from '@pages/base/businessflow-base.page';
+import { settledTexts } from '@utils/wait';
 
 /** The data that belongs to each tab, so addProfile('AI Models', ...) only accepts an AiProfile. */
 export interface ProfileData {
@@ -117,6 +118,42 @@ export class BusinessFlowConfigurationPage extends BusinessFlowBasePage {
    */
   async waitForProfileList(): Promise<void> {
     await expect(this.profileCards.first().or(this.emptyState)).toBeVisible();
+  }
+
+  /**
+   * Cleanup: opens the tab and deletes the profile if it is listed. Waits for the list first:
+   * deciding before it has loaded would find nothing and leave the profile behind.
+   */
+  async deleteProfileIfPresent(tab: ProfileTab, name: string): Promise<void> {
+    await this.openTab(tab);
+    await this.waitForProfileList();
+    await this.profile(name).deleteIfPresent(5_000);
+  }
+
+  /** Names of the profiles on the open tab, sorted. */
+  async profileNames(): Promise<string[]> {
+    const names = await this.profileCards
+      .locator('.profile-info')
+      .getByRole('heading')
+      .allInnerTexts();
+    return names.map((name) => name.trim()).sort();
+  }
+
+  /**
+   * Opens a profile tab and returns its profile names once the list has settled: a tab can show its
+   * empty message for a moment before the profiles arrive, so the list must read the same twice,
+   * a second apart.
+   */
+  async settledProfileNames(tab: ProfileTab): Promise<string[]> {
+    await this.openTab(tab);
+    await this.waitForProfileList();
+    const names = await settledTexts(
+      this.profileCards.locator('.profile-info').getByRole('heading'),
+      {
+        what: `The ${tab} list`,
+      },
+    );
+    return names.sort();
   }
 
   /** Opens the tab and its "Add" window. Continue with fill() and save() on the returned form. */

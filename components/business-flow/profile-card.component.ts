@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { DialogComponent } from '@components/business-flow/dialog.component';
+import { appears } from '@utils/wait';
 
 /** One saved profile (or email template) on the Configuration page. */
 export class ProfileCardComponent {
@@ -52,17 +53,11 @@ export class ProfileCardComponent {
   }
 
   /**
-   * Cleanup: deletes the profile if it is listed. With `timeout` the card is given that many ms to
-   * appear (a freshly opened tab loads its list late); without it, only the current state counts.
+   * Cleanup: deletes the profile if it is listed, giving the card `timeout` ms to appear. Use it
+   * once the list has loaded (BusinessFlowConfigurationPage.deleteProfileIfPresent does that).
    */
-  async deleteIfPresent(timeout?: number): Promise<void> {
-    const listed = timeout
-      ? await this.root
-          .waitFor({ timeout })
-          .then(() => true)
-          .catch(() => false)
-      : await this.root.isVisible();
-    if (listed) await this.delete();
+  async deleteIfPresent(timeout = 5_000): Promise<void> {
+    if (await appears(this.root, timeout)) await this.delete();
   }
 
   /**

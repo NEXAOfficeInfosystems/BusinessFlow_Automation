@@ -105,6 +105,9 @@ export class ExecutionQueueComponent {
   async filterBy(status: QueueStatus): Promise<void> {
     const chip = this.statusChip(status);
     const active = /\bactive\b/;
+    // Read the chip's state only once the queue has loaded, or it could still change.
+    await expect(this.loadingIndicator).toBeHidden();
+    await expect(chip).toBeVisible();
     if (!active.test((await chip.getAttribute('class')) ?? '')) await chip.click();
     await expect(chip).toHaveClass(active);
   }
@@ -112,6 +115,8 @@ export class ExecutionQueueComponent {
   /** Shows all statuses again: clicking the active chip switches it off. */
   async clearFilter(): Promise<void> {
     const activeChip = this.root.locator('.qp-chip.active');
+    await expect(this.loadingIndicator).toBeHidden();
+    await expect(this.root.locator('.qp-chip').first()).toBeVisible();
     if (await activeChip.isVisible()) await activeChip.click();
     await expect(activeChip).toBeHidden();
   }

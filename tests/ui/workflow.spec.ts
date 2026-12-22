@@ -203,9 +203,7 @@ test.describe('Workflow and Recycle Bin', () => {
 
         await test.step('Delete the flow', async () => {
           await workflow.deleteFlow(flowName);
-          expect(await workflow.hasFlow(flowName), 'The flow is no longer in the selector').toBe(
-            false,
-          );
+          await workflow.expectFlowListed(flowName, false);
         });
 
         await test.step('Audit Logs: the deleted flow is no longer listed', async () => {
@@ -240,7 +238,7 @@ test.describe('Workflow and Recycle Bin', () => {
           await recycleBin.openFromMenu();
           await recycleBin.deletePermanently(flowName);
           await workflow.openFromMenu();
-          expect(await workflow.hasFlow(flowName), 'The flow is gone for good').toBe(false);
+          await workflow.expectFlowListed(flowName, false);
           await expectNotInAuditLogs();
         });
       } finally {

@@ -257,16 +257,12 @@ function firstLine(error: unknown): string {
   return [lines[0], ...values].join(' | ');
 }
 
-/** Why two sorted lists of profile names differ, e.g. "added: A, B; missing: C". */
-function nameDifference(before: string[], after: string[]): string {
-  const added = after.filter((name) => !before.includes(name));
-  const missing = before.filter((name) => !after.includes(name));
-  return [
-    added.length > 0 && `added: ${added.join(', ')}`,
-    missing.length > 0 && `missing: ${missing.join(', ')}`,
-  ]
-    .filter(Boolean)
-    .join('; ');
+/**
+ * Profiles that existed before the run and are gone now. New profiles are not counted: QA is
+ * shared, so other people (or other runs) may add profiles while this test runs.
+ */
+function missingNames(before: string[] | undefined, after: string[]): string[] {
+  return (before ?? []).filter((name) => !after.includes(name));
 }
 
 /** One agent of each kind, so the application names it "<agent> 1". */
@@ -387,18 +383,8 @@ test.describe('Business Flow E2E', () => {
       /** The runs Audit Logs lists for the flow while it is active (a deleted flow cannot be filtered). */
       let recordedRuns: RunSummary[] = [];
 
-      const profileNamesOn = async (tab: ProfileTab): Promise<string[]> => {
-        await configuration.openTab(tab);
-        await configuration.waitForProfileList();
-        return (
-          await configuration.profileCards
-            .locator('.profile-info')
-            .getByRole('heading')
-            .allInnerTexts()
-        )
-          .map((name) => name.trim())
-          .sort();
-      };
+      const profileNamesOn = (tab: ProfileTab): Promise<string[]> =>
+        configuration.settledProfileNames(tab);
 
       /** Shows the flow on the canvas (again, if a failed stage reloaded the page). */
       const showFlow = async (): Promise<void> => {
@@ -455,10 +441,8 @@ test.describe('Business Flow E2E', () => {
         runIds.push(executionId);
 
         const timeline = await test.step(`${area} · Open the run in Audit Logs`, async () => {
-          await auditLog.openFromMenu();
-          await auditLog.waitUntilLoaded();
-          await auditLog.filterByWorkflow(flowName);
-          await expect(auditLog.executionById(executionId).status).toHaveText(/success/i);
+          // Opens Audit Logs filtered by the flow, once the run shows as finished successfully.
+          await auditLog.waitForRunStatus(flowName, executionId, /success/i);
           const nodesRun = await auditLog.openRun(executionId);
           await run.evidence(`${area}: run ${executionId.slice(0, 8)} SUCCESS with its timeline`);
           return nodesRun;
@@ -572,7 +556,7 @@ test.describe('Business Flow E2E', () => {
         await run.stage(5, 'Create a new Workflow', [], async () => {
           await workflow.openFromMenu();
           flowId = await workflow.createFlow(flowName);
-          expect(await workflow.hasFlow(flowName), 'Listed in the workflow selector').toBe(true);
+          await workflow.expectFlowListed(flowName);
           await run.evidence(`Workflow created: ${flowName}`);
           return `${flowName} (${flowId})`;
         });
@@ -655,9 +639,7 @@ test.describe('Business Flow E2E', () => {
           await workflow.openFromMenu();
           await workflow.openFlow(flowName);
           await workflow.deleteFlow(flowName);
-          expect(await workflow.hasFlow(flowName), 'Removed from the workflow selector').toBe(
-            false,
-          );
+          await workflow.expectFlowListed(flowName, false);
           await run.evidence('Workflow deleted: no longer in the workflow list');
           await run.check('Audit Log', 'Deleted workflow leaves the filter', () =>
             expectInAuditFilter(false),
@@ -677,7 +659,7 @@ test.describe('Business Flow E2E', () => {
         await run.stage(15, 'Restore the Workflow', [14], async () => {
           await recycleBin.restore(flowName);
           await workflow.openFromMenu();
-          expect(await workflow.hasFlow(flowName), 'Back in the workflow selector').toBe(true);
+          await workflow.expectFlowListed(flowName);
           await run.evidence('Workflow restored: back in the workflow list');
           await run.check('Audit Log', 'Restored workflow is back in the filter', () =>
             expectInAuditFilter(true),
@@ -707,9 +689,7 @@ test.describe('Business Flow E2E', () => {
           await workflow.openFromMenu();
           await workflow.openFlow(flowName);
           await workflow.deleteFlow(flowName);
-          expect(await workflow.hasFlow(flowName), 'Removed from the workflow selector').toBe(
-            false,
-          );
+          await workflow.expectFlowListed(flowName, false);
           await recycleBin.openFromMenu();
           const row = recycleBin.row(flowName).root;
           await expect(row, 'Kept in the Recycle Bin').toBeVisible();
@@ -734,9 +714,11 @@ test.describe('Business Flow E2E', () => {
           }
           for (const tab of PROFILE_TABS) {
             await run.check('Existing data untouched', tab, async () => {
-              const before = existingProfiles.get(tab) ?? [];
               const after = await profileNamesOn(tab);
-              expect(after, nameDifference(before, after)).toEqual(before);
+              expect(
+                missingNames(existingProfiles.get(tab), after),
+                `Profiles that existed before the run were removed from ${tab}`,
+              ).toEqual([]);
             });
           }
           run.assertArea('Existing data untouched');
@@ -787,9 +769,7 @@ test.describe('Business Flow E2E', () => {
           await workflow.deleteFlowIfPresent(flowName);
           await configuration.openFromMenu();
           for (const tab of createdProfiles) {
-            await configuration.openTab(tab);
-            // The tab loads its list after opening, so give the card a moment to appear.
-            await configuration.profile(profileName[tab]).deleteIfPresent(10_000);
+            await configuration.deleteProfileIfPresent(tab, profileName[tab]);
           }
         });
 

@@ -1,4 +1,4 @@
-import type { Download, Locator, Page } from '@playwright/test';
+import { expect, type Download, type Locator, type Page } from '@playwright/test';
 import { DialogComponent } from '@components/business-flow/dialog.component';
 
 export interface WorkflowStats {
@@ -64,6 +64,8 @@ export class WorkflowCardComponent {
 
   async readStats(): Promise<WorkflowStats> {
     const queued = this.statValue('Queued');
+    // The stats load after the card: read them (and whether "Queued" is shown) once they are numbers.
+    await expect(this.statValue('7-day runs')).toHaveText(/^\s*\d+\s*$/);
     return {
       runs: Number(await this.statValue('7-day runs').innerText()),
       success: Number(await this.statValue('Success').innerText()),

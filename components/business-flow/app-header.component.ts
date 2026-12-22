@@ -29,6 +29,8 @@ export class AppHeaderComponent {
   }
 
   async openProfileMenu(): Promise<void> {
+    // The menu is a toggle: check whether it is open only once the header is ready.
+    await expect(this.profileTrigger).toBeVisible();
     if (!(await this.profileMenu.isVisible())) await this.profileTrigger.click();
     await expect(this.profileMenu).toBeVisible();
   }

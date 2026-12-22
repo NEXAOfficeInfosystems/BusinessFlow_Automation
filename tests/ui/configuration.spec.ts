@@ -140,9 +140,8 @@ async function manageProfile<T extends ProfileTab>(
       // A failed step can leave a window open; reloading closes it.
       await configuration.page.reload();
       await configuration.openFromMenu();
-      await configuration.openTab(tab);
       for (const leftover of [name, newName]) {
-        await configuration.profile(leftover).deleteIfPresent();
+        await configuration.deleteProfileIfPresent(tab, leftover);
       }
     });
   }
