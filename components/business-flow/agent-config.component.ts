@@ -44,18 +44,35 @@ export class AgentConfigComponent {
       .or(this.root.getByPlaceholder(labelOrPlaceholder, { exact: true }));
   }
 
-  async fill(settings: AgentSettings): Promise<void> {
+  /**
+   * Fills the fields. Returns the values typed into text fields: the application stores those
+   * as they are, so the caller can check them in the saved workflow (lists store an ID instead).
+   * With `typeKeys`, text is typed key by key, as a person would, instead of set at once.
+   */
+  async fill(settings: AgentSettings, { typeKeys = false } = {}): Promise<string[]> {
+    const typed: string[] = [];
     for (const [name, value] of Object.entries(settings)) {
       const control = this.control(name, value);
       if (typeof value === 'boolean') await control.setChecked(value);
       else if (await this.isList(control)) await control.selectOption({ label: String(value) });
       else {
-        await control.fill(String(value));
-        // Some fields (e.g. Folder Watcher's "File Pattern Filter") only take the value on
-        // "change", which the browser fires when the field loses focus.
-        await control.blur();
+        await this.typeInto(control, String(value), typeKeys);
+        typed.push(String(value));
       }
     }
+    return typed;
+  }
+
+  private async typeInto(control: Locator, text: string, typeKeys: boolean): Promise<void> {
+    if (typeKeys) {
+      await control.clear();
+      await control.pressSequentially(text);
+    } else {
+      await control.fill(text);
+    }
+    // Some fields (e.g. Folder Watcher's "File Pattern Filter") only take the value on "change",
+    // which the browser fires when the field loses focus.
+    await control.blur();
   }
 
   async save(): Promise<void> {

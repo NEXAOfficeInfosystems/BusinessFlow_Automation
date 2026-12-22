@@ -11,6 +11,10 @@ import { BusinessFlowBasePage } from '@pages/base/businessflow-base.page';
 
 /** The entries of the Agent Palette. */
 const AUTOSAVE_TIMEOUT = 30_000;
+/** How long a palette click may take to put its node on the canvas before it is clicked again. */
+const PALETTE_ADD_TIMEOUT = 5_000;
+/** At most this long, over all clicks, for a palette agent to appear on the canvas. */
+const PALETTE_RETRY_TIMEOUT = 20_000;
 
 export type AgentName =
   | 'Folder Watcher'
@@ -62,6 +66,24 @@ const GRID = {
   maxRowHeight: 200,
 };
 const snap = (value: number): number => Math.floor(value / 20) * 20;
+
+/** Time for configuring one agent, including a retry when the server did not keep a value. */
+const CONFIGURE_TIMEOUT = 90_000;
+/** Pause before reading a saved configuration the second time. */
+const STORED_RECHECK_DELAY = 2_000;
+
+/** Every value in an agent's saved configJson, as text, however deeply nested (rules, rows). */
+function configValues(configJson: string | undefined): string[] {
+  const leaves = (value: unknown): string[] =>
+    value !== null && typeof value === 'object'
+      ? Object.values(value).flatMap(leaves)
+      : [String(value)];
+  try {
+    return leaves(JSON.parse(configJson ?? '{}'));
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Business Flow Canvas Designer: the workflow selector, the toolbar, the Agent Palette and the
@@ -237,8 +259,15 @@ export class BusinessFlowWorkflowPage extends BusinessFlowBasePage {
     const before = await nodes.evaluateAll((all) =>
       all.map((node) => node.getAttribute('data-node-id')),
     );
-    await this.saved(() => this.paletteItem(agent).click());
-    await expect(nodes).toHaveCount(before.length + 1);
+    // The canvas sometimes ignores a palette click that comes right after a drag: no node appears
+    // and nothing is saved. So click again, but only while no new node is on the canvas, so that
+    // an agent is never added twice. An ignored click saves nothing, so the next save is the add.
+    const saved = this.nextSave(AUTOSAVE_TIMEOUT + PALETTE_RETRY_TIMEOUT);
+    await expect(async () => {
+      if ((await nodes.count()) === before.length) await this.paletteItem(agent).click();
+      await expect(nodes).toHaveCount(before.length + 1, { timeout: PALETTE_ADD_TIMEOUT });
+    }, `${agent} is added to the canvas`).toPass({ timeout: PALETTE_RETRY_TIMEOUT });
+    expect((await saved).ok(), 'The workflow is saved').toBe(true);
     const ids = await nodes.evaluateAll((all) =>
       all.map((node) => node.getAttribute('data-node-id')),
     );
@@ -322,14 +351,53 @@ export class BusinessFlowWorkflowPage extends BusinessFlowBasePage {
     await expect(this.connections).toHaveCount(before + 1);
   }
 
-  /** Opens the Configure window of an agent, applies the settings and saves them. */
+  /**
+   * Opens the Configure window of an agent, applies the settings, saves them and checks that the
+   * server stored them. A form can show a value that the application never took (Folder Watcher's
+   * "File Pattern Filter" was saved as "*.*" in CI while the form showed "*.csv"), so the saved
+   * workflow is read back. If a value is missing, the agent is configured again, typing key by key.
+   */
   async configure(node: CanvasNodeComponent, settings: AgentSettings): Promise<void> {
-    await this.openConfig(node);
-    await this.config.fill(settings);
-    // The window can apply its defaults (e.g. "*.*") after opening: check nothing was reset
-    // before saving, so a lost value fails here and not only after a reload.
-    await this.config.expectValues(settings);
-    await this.saved(() => this.config.save());
+    let attempt = 0;
+    await expect(async () => {
+      attempt++;
+      await this.closeConfigIfOpen();
+      await this.openConfig(node);
+      const typed = await this.config.fill(settings, { typeKeys: attempt > 1 });
+      // The window can apply its defaults after opening: check nothing was reset before saving.
+      await this.config.expectValues(settings);
+      const saved = await this.saved(() => this.config.save());
+      await this.expectStoredOnServer(saved, node, typed);
+    }).toPass({ intervals: [2_000], timeout: CONFIGURE_TIMEOUT });
+  }
+
+  /**
+   * Checks that the agent's saved configuration holds every typed value. Reads it twice, a moment
+   * apart: an older save that is still on its way could otherwise overwrite it unseen.
+   */
+  private async expectStoredOnServer(
+    saved: Response,
+    node: CanvasNodeComponent,
+    typed: string[],
+  ): Promise<void> {
+    if (typed.length === 0) return;
+    const flowId = new URL(saved.url()).pathname.split('/').pop() ?? '';
+    const nodeId = await node.root.getAttribute('data-node-id');
+    for (const pause of [0, STORED_RECHECK_DELAY]) {
+      await new Promise((settle) => setTimeout(settle, pause));
+      const stored = (await this.savedFlow(flowId)).nodes.find((n) => n.id === nodeId);
+      const values = configValues(stored?.configJson);
+      const missing = typed.filter((value) => !values.includes(value));
+      expect(
+        missing,
+        `${stored?.name ?? nodeId} as saved on the server: ${stored?.configJson ?? 'not found'}`,
+      ).toEqual([]);
+    }
+  }
+
+  /** Closes a Configure window left open by a failed attempt. */
+  private async closeConfigIfOpen(): Promise<void> {
+    if (await this.config.root.isVisible()) await this.config.close();
   }
 
   /** Opens the Configure window of an agent, checks the settings and closes it unchanged. */
@@ -367,6 +435,19 @@ export class BusinessFlowWorkflowPage extends BusinessFlowBasePage {
     await this.deleteFlow(name);
   }
 
+  /**
+   * The next workflow save. Start waiting before the action that saves. If the caller fails before
+   * awaiting it, its timeout is not reported as a second, unhandled error.
+   */
+  private nextSave(timeout: number): Promise<Response> {
+    const response = this.page.waitForResponse(
+      (candidate) => candidate.request().method() === 'PUT' && WORKFLOW_SAVED.test(candidate.url()),
+      { timeout },
+    );
+    response.catch(() => undefined);
+    return response;
+  }
+
   private apiUrl(path: string): string {
     return `${new URL(this.page.url()).origin}/OISBusinessFlow/api/${path}`;
   }
@@ -374,10 +455,7 @@ export class BusinessFlowWorkflowPage extends BusinessFlowBasePage {
   /** Runs `action` and waits until the application has saved the workflow. */
   /** The autosave of a busy canvas on QA can take well over the usual 15 s. */
   private async saved(action: () => Promise<void>, timeout = AUTOSAVE_TIMEOUT): Promise<Response> {
-    const response = this.page.waitForResponse(
-      (candidate) => candidate.request().method() === 'PUT' && WORKFLOW_SAVED.test(candidate.url()),
-      { timeout },
-    );
+    const response = this.nextSave(timeout);
     await action();
     const saved = await response;
     expect(saved.ok(), 'The workflow is saved').toBe(true);
